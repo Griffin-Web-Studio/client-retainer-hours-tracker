@@ -37,12 +37,14 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /app
 
 # cffi (a WeasyPrint dependency) has no prebuilt cp315 wheel yet, so uv has to
-# compile it: needs a C compiler and libffi headers, which python:slim lacks.
+# compile it: needs a C compiler, libc headers and libffi headers, none of
+# which python:slim has (libc6-dev is listed explicitly: gcc only
+# *recommends* it, and --no-install-recommends skips it).
 # Builder stage only - discarded, so the runtime image stays compiler-free
 # (the runtime libffi comes in via libpango -> glib below). Drop this once
 # cffi ships 3.15 wheels.
 RUN apt-get update -qq \
-    && apt-get install -y --no-install-recommends -qq gcc libffi-dev \
+    && apt-get install -y --no-install-recommends -qq gcc libc6-dev libffi-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # Install dependencies first (better layer caching - only re-runs when
