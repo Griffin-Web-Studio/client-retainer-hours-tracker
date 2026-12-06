@@ -12,7 +12,9 @@ FROM node:26-slim AS static-builder
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 WORKDIR /app
 
-COPY package.json pnpm-lock.yaml ./
+# pnpm-workspace.yaml holds `allowBuilds` (esbuild, @parcel/watcher): without it
+# pnpm refuses to run their install scripts and fails with ERR_PNPM_IGNORED_BUILDS.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # Node 25+ no longer bundles corepack, so install it explicitly. It then reads
 # the `packageManager` pin in package.json (kept current by Renovate), so the
 # pnpm version isn't duplicated here.
