@@ -150,13 +150,20 @@ test:
       optional: true # doesn't exist outside scheduled pipelines
   before_script:
     # WeasyPrint (PDF report generation) needs these system libraries -
-    # not part of the base python:3.14-slim image. Package names are
+    # not part of the base python:3.15-slim image. Package names are
     # stable across Debian releases; apt resolves whatever
     # libglib2.0-0/-0t64 variant that release actually needs as a
     # transitive dependency of libpango-1.0-0.
+    #
+    # gcc + libffi-dev: cffi (a WeasyPrint dependency) publishes no
+    # prebuilt cp315 wheel yet, so uv compiles it from source, which the
+    # slim image can't do. Python.h is already in the image. Drop these
+    # two once cffi ships 3.15 wheels (re-lock and check `uv sync` passes
+    # without them).
     - apt-get update -qq
     - apt-get install -y --no-install-recommends -qq
       libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libfontconfig1
+      gcc libffi-dev
     - pip install uv --quiet
     - cp .env.example .env
     - cp settings.example.ini settings.ini

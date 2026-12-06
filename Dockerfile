@@ -36,6 +36,15 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PROJECT_ENVIRONMENT=/app/.venv
 WORKDIR /app
 
+# cffi (a WeasyPrint dependency) has no prebuilt cp315 wheel yet, so uv has to
+# compile it: needs a C compiler and libffi headers, which python:slim lacks.
+# Builder stage only - discarded, so the runtime image stays compiler-free
+# (the runtime libffi comes in via libpango -> glib below). Drop this once
+# cffi ships 3.15 wheels.
+RUN apt-get update -qq \
+    && apt-get install -y --no-install-recommends -qq gcc libffi-dev \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install dependencies first (better layer caching - only re-runs when
 # pyproject.toml/uv.lock actually change).
 COPY pyproject.toml uv.lock ./
