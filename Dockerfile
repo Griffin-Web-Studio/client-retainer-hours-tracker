@@ -13,7 +13,12 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml ./
-RUN corepack enable && pnpm install --frozen-lockfile
+# Node 25+ no longer bundles corepack, so install it explicitly. It then reads
+# the `packageManager` pin in package.json (kept current by Renovate), so the
+# pnpm version isn't duplicated here.
+RUN npm install --global corepack \
+    && corepack enable \
+    && pnpm install --frozen-lockfile
 
 # global.css's `@import "tailwindcss" source("../../")` and
 # `@source "**/*.html"` mean Tailwind's JIT scanner needs to see the actual
