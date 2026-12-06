@@ -7,7 +7,14 @@ from faker import Faker
 
 from database.factories.employee_factory import EmployeeFactory
 from tracker.hours import add_months, get_term_months
-from tracker.models import Client, ClientTerm, Retainer, TimeEntry
+from tracker.models import (
+    Client,
+    ClientTerm,
+    HoursPurchase,
+    OverageBilling,
+    Retainer,
+    TimeEntry,
+)
 
 _faker = Faker()
 
@@ -22,6 +29,17 @@ class ClientFactory(DjangoModelFactory):
 
     class Meta:
         model = Client
+
+    class Params:
+        # Fills the whole billing address block (blank by default, which
+        # is itself a state worth seeing on generated reports).
+        with_address = factory.Trait(
+            address_line1=factory.LazyFunction(_faker.street_address),
+            address_line2=factory.LazyFunction(_faker.secondary_address),
+            postal_code=factory.LazyFunction(_faker.postcode),
+            city=factory.LazyFunction(_faker.city),
+            country=factory.LazyFunction(_faker.country),
+        )
 
     name = factory.LazyFunction(_faker.company)
     notes = factory.LazyFunction(_faker.sentence)
@@ -113,3 +131,48 @@ class TimeEntryFactory(DjangoModelFactory):
     type = factory.LazyFunction(
         lambda: random.choice(["SUPPORT", "SUPPORT", "DEVELOPMENT"])
     )
+
+
+# ───────────────────────────────────────────────────| HoursPurchaseFactory |──
+class HoursPurchaseFactory(DjangoModelFactory):
+    """Generates a HoursPurchase (prepaid support buffer) for a term.
+    `resolution` stays blank (unresolved) by default.
+
+    Args:
+        DjangoModelFactory (DjangoModelFactory): Model Factory
+    """
+
+    class Meta:
+        model = HoursPurchase
+
+    term = factory.SubFactory(ClientTermFactory)
+    hours = factory.LazyFunction(lambda: random.choice([1, 2, 5, 10]))
+    minutes = 0
+    invoice_ref = factory.LazyFunction(
+        lambda: f"INV-{random.randint(1000, 9999)}"
+    )
+    notes = ""
+    resolution = ""
+    from_historical_billing = False
+
+
+# ──────────────────────────────────────────────────| OverageBillingFactory |──
+class OverageBillingFactory(DjangoModelFactory):
+    """Generates an OverageBilling (hours invoiced as overage) for a term.
+
+    Args:
+        DjangoModelFactory (DjangoModelFactory): Model Factory
+    """
+
+    class Meta:
+        model = OverageBilling
+
+    term = factory.SubFactory(ClientTermFactory)
+    client = factory.LazyAttribute(lambda o: o.term.retainer.client)
+    type = "SUPPORT"
+    hours_charged = 1
+    minutes_charged = 0
+    invoice_ref = factory.LazyFunction(
+        lambda: f"INV-{random.randint(1000, 9999)}"
+    )
+    notes = ""

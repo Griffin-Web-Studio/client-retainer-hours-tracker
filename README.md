@@ -233,12 +233,46 @@ Overages are computed in real time on the client detail page. Use the
 ## Seeding data
 
 ```bash
-python manage.py seed              # core data only - creates the admin account
-python manage.py seed --full       # + a fake dataset for development/demos
+python manage.py seed                      # core data only - creates the admin account,
+                                           # then prints every option and scenario
+python manage.py seed --full               # + dev dataset (see below)
+python manage.py seed --full --seed 42     # same, reproducible
 python manage.py seed --full --employees 5 --clients 10 --entries 50
+python manage.py seed --stupid-dangerus    # huge dataset to stress a busy business
+python manage.py seed --list-scenarios     # catalogue of the UI-state matrix
 ```
 
-The `--full` seeder refuses to run when `DEBUG=False` - it's dev/demo only.
+`--full` builds two layers:
+
+1. **Scenario matrix** - one clearly named client (`[UI] ...`) per state a
+   page can be in, so you can eyeball every layout branch: term health
+   (new / healthy / low edge cases / exactly 100% / overage unbilled, partly
+   billed, fully billed, credit), dev allowance and dev overage, migrated and
+   converted carryover, purchased buffers (untouched, drawn, exhausted,
+   historical), expired terms awaiting renewal (with and without unresolved
+   purchases), multi-term histories, entries predating the first term,
+   inactive clients/retainers, empty states, extreme text (long names, markup,
+   unicode), reports, and work orders in every status with timers running,
+   paused, at the support cap and at the daily dev cap. Run
+   `--list-scenarios` for the full list. Re-running skips it if the `[UI]`
+   clients already exist.
+2. **Random fill** (`--employees/--clients/--entries`) - plausible clients in
+   a realistic mix of states.
+
+`--stupid-dangerus` is `--full` at volume (40 employees, 2,000 clients,
+400,000 entries plus terms, work orders, items, timer segments, purchases and
+billings). It asks for confirmation (or pass `--yes`), takes a while, and grows
+the database by a lot. Explicit `--clients/--entries/--employees` override its
+defaults. The random fill commits in batches (`--batch-size`, default 100
+clients) so you see progress and an interrupted run keeps what's done.
+
+Seeded logins all use the password `password`: the generated admin and
+employees, plus `ui.olivia@`, `ui.dana@` (already at today's dev-hours cap),
+`ui.tom@` and `ui.ivan@` (deactivated), all at `@example.com`. The matrix
+leaves a running timer on the core admin account (it blocks starting another
+until stopped) - stop it from the "Timer: running, yours" work order.
+
+Both `--full` and `--stupid-dangerus` refuse to run when `DEBUG=False` - dev/demo only.
 
 ## Production
 

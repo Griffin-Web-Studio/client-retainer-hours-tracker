@@ -2,18 +2,22 @@ import random
 
 from django.conf import settings
 from django.core.management.base import OutputWrapper
-from factory.django import DjangoModelFactory
+from django.db import transaction
 
-from database.factories.client_factory import (
-    ClientFactory,
-    ClientTermFactory,
-    RetainerFactory,
-    TimeEntryFactory,
-)
-from database.factories.employee_factory import (
-    AdminFactory,
-    EmployeeFactory,
-)
+from database.factories.employee_factory import AdminFactory, EmployeeFactory
+from database.seeders.kit import SeedKit
+from database.seeders.random_seeder import RandomSeeder
+from database.seeders.scenario_seeder import ScenarioSeeder
+from tracker.models import Employee
+
+# Fixed, well-known accounts the scenario matrix depends on (all use the
+# password "password"). `inactive` is a deactivated employee.
+SCENARIO_STAFF = {
+    "other": ("Olivia Other", "ui.olivia@example.com", True),
+    "dana": ("Dana DevCap", "ui.dana@example.com", True),
+    "tom": ("Tom Third", "ui.tom@example.com", True),
+    "inactive": ("Ivan Inactive", "ui.ivan@example.com", False),
+}
 
 
 # ───────────────────────────────────────────────────────────────| DevSeeder |──
@@ -21,6 +25,11 @@ class DevSeeder:
     """Seeds a rich fake dataset for development and demo purposes. Hard-errors
     if DEBUG is False - must never run in production. Non-destructive: appends
     to existing data.
+
+    Two layers:
+      1. The scenario matrix (`ScenarioSeeder`): small, deterministic, covers
+         every UI-visible state of every model.
+      2. The random fill (`RandomSeeder`): volume, in a realistic mix of states.
     """
 
     def run(
@@ -29,10 +38,48 @@ class DevSeeder:
         num_employees: int = 3,
         num_clients: int = 5,
         num_entries: int = 20,
+        scenarios: bool = True,
+        heavy: bool = False,
+        batch_size: int = 100,
     ) -> None:
+        """Runs the dev seed: employees + scenario matrix in one
+        transaction, then the random fill in committed batches.
+
+        Args:
+            stdout (OutputWrapper, optional): Output wrapper.
+            num_employees (int, optional): Random employees to create.
+            num_clients (int, optional): Random clients to create.
+            num_entries (int, optional): Time entries to spread over them.
+            scenarios (bool, optional): Also build the scenario matrix.
+            heavy (bool, optional): Heavy-volume mode.
+            batch_size (int, optional): Random clients per committed
+                transaction.
+        """
+
         self._guard_production()
-        employees = self._seed_employees(stdout, num_employees)
-        self._seed_clients(stdout, employees, num_clients, num_entries)
+
+        with transaction.atomic():
+            employees = self._seed_employees(stdout, num_employees)
+            staff = self._seed_staff(stdout)
+            pool = employees + [
+                e for key, e in staff.items() if key != "inactive"
+            ]
+            kit = SeedKit(pool)
+
+            if scenarios:
+                ScenarioSeeder(kit, staff, stdout).run()
+
+        counts = RandomSeeder(kit, stdout, heavy=heavy).run(
+            num_clients, num_entries, batch_size
+        )
+
+        self._log(
+            stdout,
+            "  ✔️ Random fill: "
+            + ", ".join(
+                f"{v} {k.replace('_', ' ')}" for k, v in counts.items()
+            ),
+        )
 
     # ── Private ───────────────────────────────────────────────────────────────
 
@@ -47,69 +94,44 @@ class DevSeeder:
         if stdout:
             stdout.write(message)
 
-    def _seed_employees(self: DevSeeder, stdout: str, count: int) -> list:
-        created: list[DjangoModelFactory] = []
+    def _seed_employees(
+        self: DevSeeder, stdout: OutputWrapper, count: int
+    ) -> list:
+        created = []
 
         # At least one extra admin in the dev dataset
         admin = AdminFactory(password="password")
         created.append(admin)
-        self._log(
-            stdout,
-            f"  ✔️ Admin employee: {admin.email} / password",
-        )
+        self._log(stdout, f"  ✔️ Admin employee: {admin.email} / password")
 
         for _ in range(count):
             employee = EmployeeFactory(password="password")
             created.append(employee)
-            self._log(
-                stdout,
-                f"  ✔️ Employee: {employee.email} / password",
-            )
+            self._log(stdout, f"  ✔️ Employee: {employee.email} / password")
 
         return created
 
-    def _seed_clients(
-        self: DevSeeder,
-        stdout: OutputWrapper,
-        employees: list,
-        num_clients: int,
-        num_entries: int,
-    ) -> None:
-        entries_per_client = max(1, num_entries // num_clients)
-        retainer_names = [
-            "Support Retainer",
-            "Design Retainer",
-            "Development Retainer",
-        ]
+    def _seed_staff(self: DevSeeder, stdout: OutputWrapper) -> dict:
+        """Gets the core admin plus the fixed scenario accounts."""
 
-        for i in range(num_clients):
-            client = ClientFactory()
-            names = random.sample(retainer_names, random.choice([1, 1, 2]))
-            entries_per_retainer = max(1, entries_per_client // len(names))
+        staff = {
+            "admin": (
+                Employee.objects.filter(email="admin@example.com").first()
+                or Employee.objects.filter(is_superuser=True)
+                .order_by("pk")
+                .first()
+            )
+        }
 
-            self._log(stdout, f"  ✔️ Client: {client.name}")
+        for key, (name, email, active) in SCENARIO_STAFF.items():
+            staff[key] = EmployeeFactory(
+                name=name, email=email, is_active=active, password="password"
+            )
 
-            for name in names:
-                retainer = RetainerFactory(client=client, name=name)
-                term = ClientTermFactory(retainer=retainer)
+        self._log(
+            stdout,
+            "  ✔️ Scenario accounts (password 'password'): "
+            + ", ".join(e for _, e, _ in SCENARIO_STAFF.values()),
+        )
 
-                self._log(
-                    stdout,
-                    f"    └─ Retainer: {retainer.name}"
-                    f" ({term.monthly_hours}h/mo)",
-                )
-
-                for _ in range(entries_per_retainer):
-                    TimeEntryFactory(
-                        retainer=retainer,
-                        client=client,
-                        term=term,
-                        employee=employees[i % len(employees)],
-                    )
-
-                self._log(
-                    stdout,
-                    f"        {entries_per_retainer} time"
-                    f" {'entry' if entries_per_retainer == 1 else 'entries'}"
-                    f" logged",
-                )
+        return staff

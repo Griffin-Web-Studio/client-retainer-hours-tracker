@@ -52,7 +52,7 @@ tracker/             The one Django app. Models, views (one class per file
                      (hours.py), OIDC backend, templates, template tags
 database/
   factories/          factory_boy factories, used by seeders and (eventually) tests
-  seeders/            CoreSeeder (required data) / DevSeeder (fake demo data),
+  seeders/            CoreSeeder (required data) / DevSeeder (fake demo data: scenario matrix + random fill),
                      orchestrated by Seeder
 static/
   src/                Tailwind v4 source (global.css) - not served directly
@@ -95,6 +95,12 @@ the auto-generated name doesn't clearly describe the change.
 Seeders live in `database/seeders/`. `CoreSeeder` must stay idempotent and
 safe to run in any environment (it's what `manage.py seed` runs by default).
 `DevSeeder` is fake-data-only and must keep its `DEBUG=False` guard.
+
+When you add a model, field or UI state, add it to the scenario matrix in
+`database/seeders/scenario_seeder.py` (a `@scenario(...)` method, or a row in
+`TERM_CASES` for a single-term state) so every state stays testable. Build data
+through `SeedKit` (`database/seeders/kit.py`) - term health and work order status
+are derived, so it creates data in consistent states the way the real views do.
 
 ## Frontend / CSS
 

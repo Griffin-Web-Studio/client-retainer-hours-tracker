@@ -25,6 +25,9 @@ class Seeder:
         num_employees: int = 3,
         num_clients: int = 5,
         num_entries: int = 20,
+        scenarios: bool = True,
+        heavy: bool = False,
+        batch_size: int = 100,
     ) -> None:
         """Runner for the dev seeder
 
@@ -32,6 +35,11 @@ class Seeder:
             num_employees (int, optional): number of employees. Defaults to 3.
             num_clients (int, optional): number of clients. Defaults to 5.
             num_entries (int, optional): number of entries. Defaults to 20.
+            scenarios (bool, optional): also build the every-UI-state
+                scenario matrix. Defaults to True.
+            heavy (bool, optional): heavy-volume mode. Defaults to False.
+            batch_size (int, optional): clients per committed batch.
+                Defaults to 100.
         """
 
         self._log("Running dev seeder…")
@@ -40,6 +48,9 @@ class Seeder:
             num_employees=num_employees,
             num_clients=num_clients,
             num_entries=num_entries,
+            scenarios=scenarios,
+            heavy=heavy,
+            batch_size=batch_size,
         )
 
     # ── Private ───────────────────────────────────────────────────────────────
