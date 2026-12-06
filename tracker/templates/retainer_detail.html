@@ -99,7 +99,7 @@
       {# Hours stat cards (active) #}
       {% if is_active_term %}
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div class="bg-white/5 border border-secondary/20 rounded-2xl p-4">
+          <div class="flex flex-col mb-4 bg-white/5 border border-secondary/20 rounded-2xl p-4">
             <p class="text-xs text-slate-400 mb-1">Remaining (Support)</p>
             <p class="font-mono text-2xl font-semibold text-white">
               {{ summary.remaining_support|clamp|fmt_hm }}
@@ -111,7 +111,7 @@
             {% endif %}
           </div>
 
-          <div class="bg-white/5 border border-secondary/20 rounded-2xl p-4">
+          <div class="flex flex-col justify-between mb-4 bg-white/5 border border-secondary/20 rounded-2xl p-4">
             <p class="text-xs text-slate-400 mb-1">Used this term</p>
             <p class="font-mono text-2xl font-semibold text-white">
               {{ summary.total_support_used|fmt_hm }}
@@ -121,7 +121,7 @@
             </p>
           </div>
 
-          <div class="bg-white/5 border border-secondary/20 rounded-2xl p-4">
+          <div class="flex flex-col justify-between mb-4 bg-white/5 border border-secondary/20 rounded-2xl p-4">
             <p class="text-xs text-slate-400 mb-1">Monthly allocation</p>
             <p class="font-mono text-2xl font-semibold text-white">
               {{ summary.monthly_allocation|fmt_hm }}
@@ -132,7 +132,7 @@
           </div>
 
           {% if purchased_remaining > 0 %}
-            <div class="bg-white/5 border border-secondary/20 rounded-2xl
+            <div class="flex flex-col justify-between mb-4 bg-white/5 border border-secondary/20 rounded-2xl
                         p-4"
             >
               <p class="text-xs text-slate-400 mb-1">Purchased buffer</p>
@@ -148,7 +148,7 @@
           {% endif %}
 
           {% if summary.total_dev_available > 0 %}
-            <div class="bg-white/5 border border-secondary/20 rounded-2xl
+            <div class="flex flex-col justify-between mb-4 bg-white/5 border border-secondary/20 rounded-2xl
                         p-4"
             >
               <p class="text-xs text-slate-400 mb-1">Dev hours remaining</p>
@@ -166,7 +166,7 @@
               {% endif %}
             </div>
           {% else %}
-            <div class="bg-white/5 border border-secondary/20 rounded-2xl
+            <div class="flex flex-col justify-between mb-4 bg-white/5 border border-secondary/20 rounded-2xl
                         p-4 flex items-center justify-center"
             >
               <span class="px-2 py-0.5 rounded-full text-xs font-medium
@@ -179,7 +179,7 @@
         </div>
 
         {# Hours progress bar #}
-        <div class="bg-white/5 border border-secondary/20 rounded-2xl p-5">
+        <div class="flex flex-col justify-between mb-4 bg-white/5 border border-secondary/20 rounded-2xl p-5">
           <div class="flex justify-between text-xs text-slate-400 mb-2">
             <span>
               Support usage - month {{ summary.months_elapsed }} of 12
@@ -199,7 +199,7 @@
 
       {# Expired term notice #}
       {% if not is_active_term %}
-        <div class="bg-amber-500/10 border border-amber-500/20 rounded-2xl
+        <div class="flex flex-col justify-between mb-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl
                     p-5"
         >
           <h3 class="text-amber-300 font-medium mb-3">Term Ended</h3>
@@ -383,7 +383,7 @@
 
       {# Purchase extra buffer hours #}
       {% if is_latest_term and is_active_term %}
-        <div class="bg-white/5 border border-secondary/20 rounded-2xl p-5
+        <div class="flex flex-col justify-between mb-4 bg-white/5 border border-secondary/20 rounded-2xl p-5
                     space-y-4"
         >
           <div>
@@ -483,7 +483,7 @@
             Billing History
           </h2>
 
-          <div class="bg-white/5 border border-secondary/20 rounded-2xl
+          <div class="flex flex-col justify-between mb-4 bg-white/5 border border-secondary/20 rounded-2xl
                       overflow-hidden"
           >
             <table class="w-full text-sm">
@@ -539,7 +539,7 @@
             Purchase History
           </h2>
 
-          <div class="bg-white/5 border border-secondary/20 rounded-2xl
+          <div class="flex flex-col justify-between mb-4 bg-white/5 border border-secondary/20 rounded-2xl
                       overflow-hidden"
           >
             <table class="w-full text-sm">
@@ -613,7 +613,7 @@
         </div>
 
         {% if reports %}
-          <div class="bg-white/5 border border-secondary/20 rounded-2xl
+          <div class="flex flex-col justify-between mb-4 bg-white/5 border border-secondary/20 rounded-2xl
                       overflow-hidden"
           >
             <table class="w-full text-sm">
@@ -677,13 +677,13 @@
         </div>
 
         {% if not entries %}
-          <div class="bg-white/5 border border-secondary/20 rounded-2xl p-8
+          <div class="flex flex-col justify-between mb-4 bg-white/5 border border-secondary/20 rounded-2xl p-8
                       text-center text-slate-500 text-sm"
           >
             No time entries yet for this term.
           </div>
         {% else %}
-          <div class="bg-white/5 border border-secondary/20 rounded-2xl
+          <div class="flex flex-col justify-between mb-4 bg-white/5 border border-secondary/20 rounded-2xl
                       overflow-hidden"
           >
             <table class="w-full text-sm">

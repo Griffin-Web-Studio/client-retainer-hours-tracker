@@ -52,13 +52,13 @@
       </h2>
 
       {% if not rows %}
-        <div class="bg-white/5 border border-secondary/20 rounded-2xl p-8
+        <div class="flex flex-col justify-between mb-4 bg-white/5 border border-secondary/20 rounded-2xl p-8
                     text-center text-slate-500 text-sm"
         >
           No checklist items.
         </div>
       {% else %}
-        <div class="bg-white/5 border border-secondary/20 rounded-2xl
+        <div class="flex flex-col justify-between mb-4 bg-white/5 border border-secondary/20 rounded-2xl
                     divide-y divide-white/5"
              data-timer-page
              data-employee-id="{{ current_employee_id }}"
