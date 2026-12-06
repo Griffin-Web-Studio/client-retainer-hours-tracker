@@ -1,3 +1,19 @@
+## v0.1.0-alpha.15 (2026-12-06)
+
+### Bug Fixes
+
+- **dockerfile**: ensure pnpm workspace is included in builds
+- **devcontainer**: ensure nodejs is included
+
+### Features
+
+- **seeder**: ensure full seeder generates all models
+
+### Refactoring
+
+- **docker**: include corepack as node 26 does not include it
+- **ui**: ensure each grid item can fill full height of the cell
+
 ## v0.1.0-alpha.14 (2026-07-22)
 
 ### Bug Fixes
