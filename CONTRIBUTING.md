@@ -174,7 +174,7 @@ mixed-concern ones. It makes review and `git bisect` far easier.
 
 This project is hosted on GitLab (`gitlab.griffin-studio.dev`). Push a
 branch and open a merge request; `.gitlab-ci.yml` runs `test` and a
-validate-only Docker `build` (Kaniko, `--no-push`) on every MR and push to
+validate-only Docker `build` (Docker-in-Docker, never pushed) on every MR and push to
 `main`. Nothing gets published from a regular push - see "Releasing" below
 for that.
 
@@ -193,7 +193,7 @@ git push && git push --tags
 ```
 
 Pushing the tag is what actually ships anything - `.gitlab-ci.yml`'s
-`publish`/`release` stages only trigger on a `vX.Y.Z` tag: Kaniko builds and
+`publish`/`release` stages only trigger on a `vX.Y.Z` tag: Docker-in-Docker builds and
 pushes `:<tag>` + `:latest` to the Container Registry, then a GitLab Release
 is created.
 

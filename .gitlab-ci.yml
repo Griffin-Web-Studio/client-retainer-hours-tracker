@@ -4,7 +4,8 @@
 # release, conventional-commit-driven skip rules, nightly scheduled builds),
 # swapping PyInstaller binaries published to the Generic Package Registry for a
 # Docker image published to this project's GitLab Container Registry, built
-# with Kaniko (no privileged runner / Docker-in-Docker needed). Single-platform
+# with Docker-in-Docker (a `docker:dind` service; needs a privileged runner,
+# which GitLab's SaaS Linux runners are). Single-platform
 # (linux/amd64) - there's no Windows-equivalent second target the way
 # git-sentinel has, and no test coverage gate yet (tracker/tests.py is still a
 # stub, nothing to gate on).
@@ -14,10 +15,10 @@
 #   .pre       (implicit) checks whether main has moved since the last
 #              nightly build
 #   test       manage.py test (runs on every pipeline)
-#   build      Kaniko build validation only - proves the Dockerfile still
+#   build      Docker build validation only - proves the Dockerfile still
 #              builds, saved as a downloadable tarball artifact, never pushed
 #              to the registry
-#   publish    Kaniko build + push to the Container Registry (version tags
+#   publish    Docker build + push to the Container Registry (version tags
 #              and the nightly schedule)
 #   release    create a GitLab Release with changelog-derived notes, via
 #              scripts/gen-release-notes.sh (tagged builds only)
@@ -173,20 +174,35 @@ test:
   script:
     - uv run python manage.py test
 
-# ─────────────────────────────────────────────────────| Shared Kaniko setup |──
+# ─────────────────────────────────────────────────────| Shared Docker setup |──
 #
-# Auth pattern from GitLab's own Kaniko docs: CI_REGISTRY_USER/PASSWORD are
-# predefined job tokens, no extra secrets to configure.
-.kaniko:
-  image:
-    name: gcr.io/kaniko-project/executor:debug
-    entrypoint: [""]
+# Docker-in-Docker: the job container only has the docker CLI, and talks to a
+# `docker:dind` service over TLS (the service generates the certs into the
+# shared /certs volume). CI_REGISTRY_USER/PASSWORD are predefined job tokens,
+# no extra secrets to configure. Registry login happens only in the jobs that
+# push (see `.docker-login`).
+.docker:
+  image: docker:cli
+  services:
+    - docker:dind
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: "/certs/client"
   before_script:
-    - mkdir -p /kaniko/.docker
-    - >-
-      echo "{\"auths\":{\"$CI_REGISTRY\":{\"auth\":\"$(printf '%s:%s'
-      "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d '\n')\"}}}"
-      > /kaniko/.docker/config.json
+    # dind takes a few seconds to come up; fail fast with a clear error
+    # instead of a confusing build failure.
+    - for i in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
+    - docker info >/dev/null
+
+# Adds registry login on top of `.docker`. Declared separately because a job's
+# own `before_script` replaces (not merges with) the one it extends.
+.docker-push:
+  extends: .docker
+  before_script:
+    - for i in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
+    - echo "$CI_REGISTRY_PASSWORD" | docker login --username "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
 
 # ───────────────────────────────────────────────────────────────────| Build |──
 #
@@ -197,7 +213,7 @@ test:
 # the nightly schedule (see `publish`/`publish:nightly` below), so none of
 # these ever duplicate work on the same pipeline.
 build:
-  extends: .kaniko
+  extends: .docker
   stage: build
   needs: [test]
   rules:
@@ -216,12 +232,11 @@ build:
       # otherwise always
     - when: always
   script:
-    - /kaniko/executor
-      --context "$CI_PROJECT_DIR"
-      --dockerfile "$CI_PROJECT_DIR/Dockerfile"
-      --destination "$CI_REGISTRY_IMAGE:validate-$CI_COMMIT_SHORT_SHA"
-      --no-push
-      --tar-path "$CI_PROJECT_DIR/image.tar"
+    - docker build --pull
+      --tag "$CI_REGISTRY_IMAGE:validate-$CI_COMMIT_SHORT_SHA"
+      "$CI_PROJECT_DIR"
+    - docker save --output "$CI_PROJECT_DIR/image.tar"
+      "$CI_REGISTRY_IMAGE:validate-$CI_COMMIT_SHORT_SHA"
   artifacts:
     paths:
       - image.tar
@@ -233,38 +248,40 @@ build:
 # already be a valid SemVer2 vX.Y.Z (enforced by commitizen at tag-creation
 # time, not by this pipeline).
 publish:
-  extends: .kaniko
+  extends: .docker-push
   stage: publish
   interruptible: false # never cancel a mid-flight push
   needs: [test]
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
   script:
-    - /kaniko/executor
-      --context "$CI_PROJECT_DIR"
-      --dockerfile "$CI_PROJECT_DIR/Dockerfile"
-      --destination "$CI_REGISTRY_IMAGE:$CI_COMMIT_TAG"
-      --destination "$CI_REGISTRY_IMAGE:latest"
+    - docker build --pull
+      --tag "$CI_REGISTRY_IMAGE:$CI_COMMIT_TAG"
+      --tag "$CI_REGISTRY_IMAGE:latest"
+      "$CI_PROJECT_DIR"
+    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_TAG"
+    - docker push "$CI_REGISTRY_IMAGE:latest"
 
 # Rolling nightly image - overwrites :nightly and adds a SHA-pinned tag so a
 # specific night can still be pulled later.
 publish:nightly:
-  extends: .kaniko
+  extends: .docker-push
   stage: publish
   interruptible: false
   needs: [check:nightly, test]
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
   script:
-    - /kaniko/executor
-      --context "$CI_PROJECT_DIR"
-      --dockerfile "$CI_PROJECT_DIR/Dockerfile"
-      --destination "$CI_REGISTRY_IMAGE:nightly"
-      --destination "$CI_REGISTRY_IMAGE:nightly-$CI_COMMIT_SHORT_SHA"
+    - docker build --pull
+      --tag "$CI_REGISTRY_IMAGE:nightly"
+      --tag "$CI_REGISTRY_IMAGE:nightly-$CI_COMMIT_SHORT_SHA"
+      "$CI_PROJECT_DIR"
+    - docker push "$CI_REGISTRY_IMAGE:nightly"
+    - docker push "$CI_REGISTRY_IMAGE:nightly-$CI_COMMIT_SHORT_SHA"
 
 # Records $CI_COMMIT_SHA as nightly-sha.txt so the next scheduled run's
 # check:nightly can detect whether main has moved since this build. Separate
-# job from publish:nightly since it needs curl, not Kaniko.
+# job from publish:nightly since it needs curl, not Docker.
 record:nightly-sha:
   stage: publish
   image: curlimages/curl:latest
