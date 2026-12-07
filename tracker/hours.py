@@ -409,28 +409,63 @@ def calculate_term_hours(
             otherwise an `ExpiredTermSummary`.
     """
 
+    total_support_used = sum(
+        hm_to_minutes(e.hours, e.minutes)
+        for e in time_entries
+        if e.type == "SUPPORT"
+    )
+    total_dev_used = sum(
+        hm_to_minutes(e.hours, e.minutes)
+        for e in time_entries
+        if e.type == "DEVELOPMENT"
+    )
+    purchased_support = sum(
+        hm_to_minutes(p.hours, p.minutes) for p in hours_purchases
+    )
+
+    return calculate_term_hours_from_totals(
+        term, total_support_used, total_dev_used, purchased_support, config
+    )
+
+
+def calculate_term_hours_from_totals(
+    term: ClientTerm,
+    total_support_used: int,
+    total_dev_used: int,
+    purchased_support: int,
+    config: HoursConfig | None = None,
+) -> TermSummary:
+    """Calculates a term's hours summary from already-summed totals.
+
+    The same calculation as `calculate_term_hours`, for callers that have
+    aggregated usage in the database (a `SUM` per term) rather than loading
+    every entry - which is what makes ranking thousands of retainers cheap.
+
+    Args:
+        term (ClientTerm): ClientTerm instance to summarise.
+        total_support_used (int): Total SUPPORT minutes logged on `term`.
+        total_dev_used (int): Total DEVELOPMENT minutes logged on `term`.
+        purchased_support (int): Total purchased buffer minutes on `term`.
+        config (HoursConfig | None, optional): Hours config. Defaults to
+            None, in which case `get_hours_config()` is used.
+
+    Returns:
+        TermSummary: An `ActiveTermSummary` if `term` has not yet ended,
+            otherwise an `ExpiredTermSummary`.
+    """
+
     if config is None:
         config = get_hours_config()
 
     today = date.today()
     is_active = today <= term.end_date
 
-    support_entries = [e for e in time_entries if e.type == "SUPPORT"]
-    dev_entries = [e for e in time_entries if e.type == "DEVELOPMENT"]
-
-    total_support_used = sum(
-        hm_to_minutes(e.hours, e.minutes) for e in support_entries
-    )
-    total_dev_used = sum(hm_to_minutes(e.hours, e.minutes) for e in dev_entries)
     total_dev_available = hm_to_minutes(
         term.dev_hours_from_conversion, term.dev_minutes_from_conversion
     )
     monthly_allocation = hm_to_minutes(term.monthly_hours, term.monthly_minutes)
     migrated_support = hm_to_minutes(
         term.migrated_support_hours, term.migrated_support_minutes
-    )
-    purchased_support = sum(
-        hm_to_minutes(p.hours, p.minutes) for p in hours_purchases
     )
 
     if is_active:

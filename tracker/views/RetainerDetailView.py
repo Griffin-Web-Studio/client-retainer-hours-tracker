@@ -111,7 +111,12 @@ class RetainerDetailView(LoginRequiredMixin, View):
         )
         billings = list(term.overage_billings.order_by("-billed_at", "-pk"))
         purchases = list(term.hours_purchases.order_by("purchased_at", "pk"))
-        reports = list(term.reports.order_by("-generated_at", "-pk"))
+        # `.defer("pdf")`: report PDFs are large blobs the list never shows.
+        reports = list(
+            term.reports.select_related("template", "generated_by")
+            .defer("pdf")
+            .order_by("-generated_at", "-pk")
+        )
         summary = calculate_term_hours(term, entries, purchases, cfg)
 
         is_active_term = summary.status == "active"

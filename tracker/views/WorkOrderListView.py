@@ -24,7 +24,11 @@ class WorkOrderListView(LoginRequiredMixin, View):
 
         client = get_object_or_404(Client, pk=pk)
         retainer = get_object_or_404(Retainer, pk=retainer_pk, client_id=pk)
-        work_orders = retainer.work_orders.order_by("-created_at", "-pk")
+        # `status` and the item count both read `items`, so prefetch them
+        # (one query for the page instead of two per row).
+        work_orders = retainer.work_orders.prefetch_related("items").order_by(
+            "-created_at", "-pk"
+        )
         pg = paginate(request, work_orders)
 
         return render(
