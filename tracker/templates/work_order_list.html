@@ -1,5 +1,6 @@
 {% extends "dashboard/base.html" %}
 {% load hours_tags %}
+{% load pagination_tags %}
 
 {% block title %}Work Orders - {{ retainer.name }} - {{ APP_NAME }}{% endblock %}
 
@@ -72,6 +73,7 @@
             {% endfor %}
           </tbody>
         </table>
+        {% pagination pg %}
       </div>
     {% endif %}
   </div>

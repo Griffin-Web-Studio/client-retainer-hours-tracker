@@ -3,6 +3,7 @@ from django.shortcuts import get_object_or_404, render
 from django.views import View
 
 from tracker.models import Client, Retainer
+from tracker.pagination import paginate
 
 
 class WorkOrderListView(LoginRequiredMixin, View):
@@ -23,7 +24,8 @@ class WorkOrderListView(LoginRequiredMixin, View):
 
         client = get_object_or_404(Client, pk=pk)
         retainer = get_object_or_404(Retainer, pk=retainer_pk, client_id=pk)
-        work_orders = retainer.work_orders.all()
+        work_orders = retainer.work_orders.order_by("-created_at", "-pk")
+        pg = paginate(request, work_orders)
 
         return render(
             request,
@@ -31,6 +33,7 @@ class WorkOrderListView(LoginRequiredMixin, View):
             {
                 "client": client,
                 "retainer": retainer,
-                "work_orders": work_orders,
+                "work_orders": pg.items,
+                "pg": pg,
             },
         )

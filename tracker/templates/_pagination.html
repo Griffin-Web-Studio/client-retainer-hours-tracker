@@ -1,0 +1,108 @@
+{# Rendered by {% pagination pg %} (tracker/templatetags/pagination_tags.py). #}
+{% if pg.show_controls %}
+  <nav aria-label="Pagination"
+       class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3
+              px-4 py-3 text-xs text-slate-400
+              {% if card %}bg-white/5 border border-secondary/20 rounded-2xl
+              {% else %}border-t border-white/10{% endif %}"
+  >
+    <p>
+      {% if pg.total %}
+        Showing
+        <span class="text-slate-200">{{ pg.start_index }}&ndash;{{ pg.end_index }}</span>
+        of <span class="text-slate-200">{{ pg.total }}</span>
+      {% else %}
+        Nothing to show
+      {% endif %}
+    </p>
+
+    {# Page links #}
+    {% if pg.num_pages > 1 %}
+      <ul class="flex flex-wrap items-center gap-1">
+        <li>
+          {% if prev_url %}
+            <a href="{{ prev_url }}" rel="prev" aria-label="Previous page"
+               class="px-2.5 py-1 rounded-lg hover:bg-white/10
+                      hover:text-white transition-colors"
+            >&larr; Prev</a>
+          {% else %}
+            <span class="px-2.5 py-1 text-slate-600">&larr; Prev</span>
+          {% endif %}
+        </li>
+
+        {% for p in pages %}
+          <li>
+            {% if p.gap %}
+              <span class="px-1.5 text-slate-600">&hellip;</span>
+            {% elif p.current %}
+              <span aria-current="page"
+                    class="px-2.5 py-1 rounded-lg bg-secondary text-primary
+                           font-medium"
+              >{{ p.number }}</span>
+            {% else %}
+              <a href="{{ p.url }}" aria-label="Page {{ p.number }}"
+                 class="px-2.5 py-1 rounded-lg hover:bg-white/10
+                        hover:text-white transition-colors"
+              >{{ p.number }}</a>
+            {% endif %}
+          </li>
+        {% endfor %}
+
+        <li>
+          {% if next_url %}
+            <a href="{{ next_url }}" rel="next" aria-label="Next page"
+               class="px-2.5 py-1 rounded-lg hover:bg-white/10
+                      hover:text-white transition-colors"
+            >Next &rarr;</a>
+          {% else %}
+            <span class="px-2.5 py-1 text-slate-600">Next &rarr;</span>
+          {% endif %}
+        </li>
+      </ul>
+    {% endif %}
+
+    {# Page size: presets plus a custom number #}
+    <div class="flex flex-wrap items-center gap-2">
+      <span>Per page</span>
+
+      <ul class="flex items-center gap-1">
+        {% for s in sizes %}
+          <li>
+            {% if s.active %}
+              <span aria-current="true"
+                    class="px-2 py-1 rounded-lg bg-white/10 text-white
+                           font-medium"
+              >{{ s.size }}</span>
+            {% else %}
+              <a href="{{ s.url }}"
+                 class="px-2 py-1 rounded-lg hover:bg-white/10
+                        hover:text-white transition-colors"
+              >{{ s.size }}</a>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+
+      <form method="get" action="{{ action }}" class="flex items-center gap-1">
+        {% for key, value in hidden %}
+          <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endfor %}
+        <label class="sr-only" for="{{ pg.size_param }}-custom">
+          Custom page size
+        </label>
+        <input id="{{ pg.size_param }}-custom"
+               type="number" inputmode="numeric"
+               name="{{ pg.size_param }}"
+               min="1" max="{{ max_size }}"
+               placeholder="Custom"
+               {% if pg.is_custom_size %}value="{{ pg.per_page }}"{% endif %}
+               class="w-20 py-1 px-2 text-xs"
+        >
+        <button type="submit"
+                class="px-2 py-1 rounded-lg hover:bg-white/10
+                       hover:text-white transition-colors"
+        >Set</button>
+      </form>
+    </div>
+  </nav>
+{% endif %}

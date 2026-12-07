@@ -1,5 +1,6 @@
 {% extends "dashboard/base.html" %}
 {% load hours_tags %}
+{% load pagination_tags %}
 
 {% block title %}Retainers - {{ APP_NAME }}{% endblock %}
 
@@ -11,8 +12,8 @@
       <div>
         <h1 class="text-2xl font-semibold text-white">Retainers</h1>
         <p class="text-sm text-slate-400 mt-0.5">
-          {{ retainer_data|length }}
-          active retainer{{ retainer_data|length|pluralize }}, most
+          {{ pg.total }}
+          active retainer{{ pg.total|pluralize }}, most
           urgent first
         </p>
       </div>
@@ -35,6 +36,8 @@
           {% include "_retainer_card.html" %}
         {% endfor %}
       </div>
+
+      {% pagination pg card=True %}
     {% endif %}
 
   </div>

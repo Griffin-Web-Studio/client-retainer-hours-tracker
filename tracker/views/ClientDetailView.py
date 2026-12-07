@@ -4,6 +4,7 @@ from django.views import View
 
 from tracker.hours import calculate_term_hours, get_hours_config
 from tracker.models import Client
+from tracker.pagination import paginate
 
 
 class ClientDetailView(LoginRequiredMixin, View):
@@ -26,8 +27,17 @@ class ClientDetailView(LoginRequiredMixin, View):
         client = get_object_or_404(Client, pk=pk)
         cfg = get_hours_config()
         retainer_data = []
+        # Page the retainers *before* computing their hours summaries, so
+        # only the visible cards cost any queries.
+        pg = paginate(
+            request,
+            client.retainers.order_by("name", "pk"),
+            prefix="retainers",
+            default_size=10,
+            anchor="retainers",
+        )
 
-        for retainer in client.retainers.order_by("name"):
+        for retainer in pg:
             retainer.client = client  # avoid a re-fetch in _retainer_card.html
             term = retainer.current_term
             summary = None
@@ -42,5 +52,5 @@ class ClientDetailView(LoginRequiredMixin, View):
         return render(
             request,
             "client_detail.html",
-            {"client": client, "retainer_data": retainer_data},
+            {"client": client, "retainer_data": retainer_data, "pg": pg},
         )

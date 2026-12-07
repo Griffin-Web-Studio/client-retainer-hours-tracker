@@ -230,6 +230,26 @@ Overages are computed in real time on the client detail page. Use the
 
 - total billed.
 
+## Pagination
+
+Every list is paginated, with state kept in the URL query string (so pages are
+bookmarkable and survive reloads and the back button):
+
+| Param | Meaning |
+| --- | --- |
+| `page` | Page number (junk or `< 1` means 1; past the end means the last page) |
+| `per_page` | Page size: presets 5, 10, 25, 50, 100, or any custom value 1-500 (e.g. `4`, `125`) |
+
+Pages with several lists give each its own prefix so they page independently:
+`entries_page` / `entries_per_page` (also `historical_`, `billings_`,
+`purchases_`, `reports_` on a retainer, `retainers_` on a client, `clients_` on
+the dashboard). Example: `/clients/3/retainers/7/?entries_per_page=100&billings_page=2`.
+
+The work order checklist is intentionally not paginated (it holds live timers).
+For a new list: `paginate(request, queryset_or_list, prefix)` in the view
+(order it deterministically, with `pk` as a tiebreaker) and `{% pagination pg %}`
+in the template - see `tracker/pagination.py`.
+
 ## Seeding data
 
 ```bash

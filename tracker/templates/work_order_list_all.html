@@ -1,5 +1,6 @@
 {% extends "dashboard/base.html" %}
 {% load hours_tags %}
+{% load pagination_tags %}
 
 {% block title %}Work Orders - {{ APP_NAME }}{% endblock %}
 
@@ -11,7 +12,7 @@
       <div>
         <h1 class="text-2xl font-semibold text-white">Work Orders</h1>
         <p class="text-sm text-slate-400 mt-0.5">
-          {{ rows|length }} work order{{ rows|length|pluralize }} across every
+          {{ pg.total }} work order{{ pg.total|pluralize }} across every
           client, in progress first
         </p>
       </div>
@@ -36,6 +37,8 @@
           {% endwith %}
         {% endfor %}
       </div>
+
+      {% pagination pg card=True %}
     {% endif %}
 
   </div>

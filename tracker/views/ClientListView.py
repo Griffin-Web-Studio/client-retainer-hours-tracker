@@ -4,6 +4,7 @@ from django.shortcuts import render
 from django.views import View
 
 from tracker.models import Client
+from tracker.pagination import paginate
 
 
 class ClientListView(LoginRequiredMixin, View):
@@ -18,10 +19,16 @@ class ClientListView(LoginRequiredMixin, View):
             request (HttpRequest): Incoming GET request.
 
         Returns:
-            HttpResponse: Rendered client_list.html with every client
-                and its retainer count.
+            HttpResponse: Rendered client_list.html with the requested
+                page of clients (`?page=`, `?per_page=`) and each one's
+                retainer count.
         """
 
-        clients = Client.objects.annotate(retainer_count=Count("retainers"))
+        clients = Client.objects.annotate(
+            retainer_count=Count("retainers")
+        ).order_by("name", "pk")
+        pg = paginate(request, clients)
 
-        return render(request, "client_list.html", {"clients": clients})
+        return render(
+            request, "client_list.html", {"clients": pg.items, "pg": pg}
+        )

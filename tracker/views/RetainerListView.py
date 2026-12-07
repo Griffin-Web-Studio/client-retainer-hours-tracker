@@ -2,6 +2,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import render
 from django.views import View
 
+from tracker.pagination import paginate
 from tracker.queries import urgent_retainers
 
 
@@ -19,8 +20,12 @@ class RetainerListView(LoginRequiredMixin, View):
                 retainer, ranked most urgent first.
         """
 
+        # Ranking needs every retainer's hours summary, so the whole list
+        # is computed; only the page being shown is rendered.
+        pg = paginate(request, urgent_retainers())
+
         return render(
             request,
             "retainer_list.html",
-            {"retainer_data": urgent_retainers()},
+            {"retainer_data": pg.items, "pg": pg},
         )

@@ -2,6 +2,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import render
 from django.views import View
 
+from tracker.pagination import paginate
 from tracker.queries import ranked_work_orders, work_order_item_progress
 
 
@@ -20,9 +21,13 @@ class AllWorkOrdersView(LoginRequiredMixin, View):
                 work order, ranked most actionable first.
         """
 
+        # Ranking depends on each work order's derived status, so it is done
+        # over the whole set; progress counts are then only computed for
+        # the page being shown.
+        pg = paginate(request, ranked_work_orders())
         rows = []
 
-        for wo in ranked_work_orders():
+        for wo in pg:
             completed, total = work_order_item_progress(wo)
             rows.append(
                 {
@@ -32,4 +37,6 @@ class AllWorkOrdersView(LoginRequiredMixin, View):
                 }
             )
 
-        return render(request, "work_order_list_all.html", {"rows": rows})
+        return render(
+            request, "work_order_list_all.html", {"rows": rows, "pg": pg}
+        )

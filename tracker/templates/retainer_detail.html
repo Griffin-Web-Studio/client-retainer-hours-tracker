@@ -1,5 +1,6 @@
 {% extends "dashboard/base.html" %}
 {% load hours_tags %}
+{% load pagination_tags %}
 
 {% block title %}{{ retainer.name }} - {{ client.name }} - {{ APP_NAME }}{% endblock %}
 
@@ -476,7 +477,7 @@
 
       {# Billing history #}
       {% if billings %}
-        <section class="space-y-3">
+        <section id="billings" class="space-y-3 scroll-mt-4">
           <h2 class="text-sm font-medium text-slate-400 uppercase
                      tracking-wider"
           >
@@ -526,13 +527,14 @@
                 {% endfor %}
               </tbody>
             </table>
+            {% pagination billings_pg %}
           </div>
         </section>
       {% endif %}
 
       {# Purchase history #}
       {% if purchases %}
-        <section class="space-y-3">
+        <section id="purchases" class="space-y-3 scroll-mt-4">
           <h2 class="text-sm font-medium text-slate-400 uppercase
                      tracking-wider"
           >
@@ -578,12 +580,13 @@
                 {% endfor %}
               </tbody>
             </table>
+            {% pagination purchases_pg %}
           </div>
         </section>
       {% endif %}
 
       {# Overage report #}
-      <section class="space-y-3">
+      <section id="reports" class="space-y-3 scroll-mt-4">
         <div class="flex items-center justify-between">
           <h2 class="text-sm font-medium text-slate-400 uppercase
                      tracking-wider"
@@ -651,12 +654,13 @@
                 {% endfor %}
               </tbody>
             </table>
+            {% pagination reports_pg %}
           </div>
         {% endif %}
       </section>
 
       {# Time entries #}
-      <section class="space-y-3">
+      <section id="entries" class="space-y-3 scroll-mt-4">
         <div class="flex items-center justify-between">
           <h2 class="text-sm font-medium text-slate-400 uppercase
                      tracking-wider"
@@ -742,6 +746,7 @@
                 {% endfor %}
               </tbody>
             </table>
+            {% pagination entries_pg %}
           </div>
         {% endif %}
       </section>
@@ -749,7 +754,7 @@
       {# Historical entries - no term matches their date (e.g. work #}
       {# logged from before this retainer was tracked here) #}
       {% if historical_entries %}
-        <section class="space-y-3">
+        <section id="historical" class="space-y-3 scroll-mt-4">
           <h2 class="text-sm font-medium text-slate-400 uppercase
                      tracking-wider"
           >
@@ -818,6 +823,7 @@
                 {% endfor %}
               </tbody>
             </table>
+            {% pagination historical_pg %}
           </div>
         </section>
       {% endif %}

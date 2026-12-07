@@ -4,6 +4,7 @@ from django.shortcuts import render
 from django.views import View
 
 from tracker.models import Client
+from tracker.pagination import paginate
 from tracker.queries import urgent_retainers
 
 DASHBOARD_RETAINER_LIMIT = 6
@@ -25,8 +26,19 @@ class DashboardView(LoginRequiredMixin, View):
                 urgent active retainers.
         """
 
-        clients = Client.objects.filter(is_active=True).annotate(
-            retainer_count=Count("retainers")
+        clients = (
+            Client.objects.filter(is_active=True)
+            .annotate(retainer_count=Count("retainers"))
+            .order_by("name", "pk")
+        )
+        # The "Needs Attention" list is already capped (and links to the full
+        # retainer list); only the client grid needs paging.
+        clients_pg = paginate(
+            request,
+            clients,
+            prefix="clients",
+            default_size=12,
+            anchor="clients",
         )
         retainer_data = urgent_retainers()
         overage_count = 0
@@ -45,7 +57,8 @@ class DashboardView(LoginRequiredMixin, View):
             request,
             "dashboard/dashboard.html",
             {
-                "clients": clients,
+                "clients": clients_pg.items,
+                "clients_pg": clients_pg,
                 "retainer_data": retainer_data[:DASHBOARD_RETAINER_LIMIT],
                 "retainer_total": len(retainer_data),
                 "overage_count": overage_count,

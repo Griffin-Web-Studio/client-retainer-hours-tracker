@@ -17,6 +17,7 @@ from tracker.hours import (
     unbilled_overage,
 )
 from tracker.models import Client, Retainer
+from tracker.pagination import paginate
 
 
 class RetainerDetailView(LoginRequiredMixin, View):
@@ -99,16 +100,18 @@ class RetainerDetailView(LoginRequiredMixin, View):
         historical_entries = list(
             retainer.time_entries.filter(term__isnull=True)
             .select_related("employee")
-            .order_by("-date")
+            .order_by("-date", "-pk")
         )
 
         cfg = get_hours_config()
         entries = list(
-            term.time_entries.select_related("employee").order_by("-date")
+            term.time_entries.select_related("employee").order_by(
+                "-date", "-pk"
+            )
         )
-        billings = list(term.overage_billings.order_by("-billed_at"))
-        purchases = list(term.hours_purchases.all())
-        reports = list(term.reports.order_by("-generated_at"))
+        billings = list(term.overage_billings.order_by("-billed_at", "-pk"))
+        purchases = list(term.hours_purchases.order_by("purchased_at", "pk"))
+        reports = list(term.reports.order_by("-generated_at", "-pk"))
         summary = calculate_term_hours(term, entries, purchases, cfg)
 
         is_active_term = summary.status == "active"
@@ -128,6 +131,21 @@ class RetainerDetailView(LoginRequiredMixin, View):
         purchased_remaining = display_purchased_remaining(
             summary, purchases, billings
         )
+
+        # Every list on this page pages independently (own `<prefix>_page` /
+        # `<prefix>_per_page` params). The hours summary above deliberately
+        # uses the *full* lists - only what's displayed is sliced.
+        entries_pg = paginate(request, entries, "entries", anchor="entries")
+        historical_pg = paginate(
+            request, historical_entries, "historical", anchor="historical"
+        )
+        billings_pg = paginate(
+            request, billings, "billings", 10, anchor="billings"
+        )
+        purchases_pg = paginate(
+            request, purchases, "purchases", 10, anchor="purchases"
+        )
+        reports_pg = paginate(request, reports, "reports", 10, anchor="reports")
 
         if bill_form is None:
             unbilled_hours, unbilled_minutes = minutes_to_hm(
@@ -172,11 +190,16 @@ class RetainerDetailView(LoginRequiredMixin, View):
                 "term": term,
                 "is_latest_term": is_latest_term,
                 "all_terms": all_terms,
-                "historical_entries": historical_entries,
-                "entries": entries,
-                "billings": billings,
-                "purchases": purchases,
-                "reports": reports,
+                "historical_entries": historical_pg.items,
+                "historical_pg": historical_pg,
+                "entries": entries_pg.items,
+                "entries_pg": entries_pg,
+                "billings": billings_pg.items,
+                "billings_pg": billings_pg,
+                "purchases": purchases_pg.items,
+                "purchases_pg": purchases_pg,
+                "reports": reports_pg.items,
+                "reports_pg": reports_pg,
                 "summary": summary,
                 "is_active_term": is_active_term,
                 "unbilled_s": unbilled_s,
