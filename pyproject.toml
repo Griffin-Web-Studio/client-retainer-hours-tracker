@@ -1,6 +1,6 @@
 [project]
 name = "client-retainer-hours-tracker"
-version = "0.1.0-alpha.15"
+version = "0.1.0-alpha.16"
 description = "App for tracking client retainer hours"
 requires-python = ">=3.14"
 dependencies = [
@@ -39,7 +39,7 @@ exclude = '''
 
 [tool.commitizen]
 name = "cz_conventional_commits"
-version = "0.1.0-alpha.15"
+version = "0.1.0-alpha.16"
 version_scheme = "semver2"
 tag_format = "v$version"
 update_changelog_on_bump = true

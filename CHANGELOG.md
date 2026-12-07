@@ -1,3 +1,13 @@
+## v0.1.0-alpha.16 (2026-12-07)
+
+### Features
+
+- **ui**: add pagination to all lists
+
+### Performance Improvements
+
+- **db**: improve query for huge entry data size
+
 ## v0.1.0-alpha.15 (2026-12-06)
 
 ### Bug Fixes
