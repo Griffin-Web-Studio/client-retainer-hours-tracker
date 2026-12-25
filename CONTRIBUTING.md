@@ -205,16 +205,20 @@ Open the pipeline of the newest commit on `main` and press play on
 tags it, and pushes both to `main` in one atomic push. The tag then runs
 `test` -> `publish` -> `release`, exactly as a locally pushed tag does.
 
-Use "Run with variables" on the play button for:
+Click the job's **name** (not the play icon) to get the Inputs form (GitLab
+18.10+), then set the release type. For an alpha release, set
+`release_prerelease` = `alpha`. Each input maps to a variable the script reads;
+the same variables, set through "Run with variables" or the API, override the
+inputs and are the only way to give an exact version:
 
-- `RELEASE_AS` = `patch`, `minor`, `major` or an exact version such as `0.2.0`
+- `release_as` / `RELEASE_AS` = `patch`, `minor`, `major` or an exact version such as `0.2.0`
   or `0.2.0-alpha.1` (default: from the commits since the last tag). Note that
   while on `0.1.0-alpha.N`, `minor` still gives `alpha.N+1`: that pre-release
   already is the pending minor.
-- `RELEASE_PRERELEASE` = `alpha`, `beta`, `rc` or `none` (default: stay on the
+- `release_prerelease` / `RELEASE_PRERELEASE` = `alpha`, `beta`, `rc` or `none` (default: stay on the
   current channel, so `0.1.0-alpha.16` becomes `0.1.0-alpha.17`). `none`
   graduates a pre-release to stable (`0.1.0`), so use it deliberately.
-- `DRY_RUN` = `true` to see the next version and changelog, with nothing changed
+- `dry_run` / `DRY_RUN` = `true` to see the next version and changelog, with nothing changed
   or pushed.
 
 The job refuses to run if `main` has moved since the pipeline started (use the

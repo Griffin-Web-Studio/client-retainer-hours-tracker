@@ -14,7 +14,9 @@
 #
 #   .pre       (implicit) checks whether main has moved since the last
 #              nightly build
-#   test       manage.py test (runs on every pipeline)
+#   test       on every pipeline, in parallel: manage.py test, Django system +
+#              migration checks, Black format check, TypeScript typecheck, and
+#              two non-blocking dependency audits (Python and Node)
 #   version    a MANUAL job on main that cuts a release (version bump,
 #              changelog, release commit and tag) and pushes it, which starts
 #              the publish below. See "CUTTING A RELEASE" further down.
@@ -67,20 +69,24 @@
 # CUTTING A RELEASE
 #
 #   Open the pipeline of the newest commit on main and press play on
-#   `version:release` (stage `version`; it waits for `test` to pass). It runs
+#   `version:release` (stage `version`; it waits for the test-stage checks to pass). It runs
 #   scripts/ci-release.sh, which is `cz bump` plus a push: it commits
 #   "bump: version X -> Y" (version, CHANGELOG.md and uv.lock together), tags it
 #   and pushes both to main in one atomic push. The tag then runs
 #   test -> publish -> release.
 #
-#   Start the job with variables (the play button's "Run with variables" form):
-#     RELEASE_AS=patch|minor|major|0.2.0    force the bump (default: from commits)
-#     RELEASE_PRERELEASE=alpha|beta|rc|none the pre-release channel. Default:
-#                                           stay on the current one (a bare
-#                                           `cz bump` on 0.1.0-alpha.16 would
-#                                           graduate to a stable 0.1.0). Use
-#                                           `none` to graduate on purpose.
-#     DRY_RUN=true                          show the version and changelog only
+#   Choose the release type in the job's Inputs form (click the job's NAME,
+#   not the play icon; GitLab 18.10+):
+#     release_as          auto|patch|minor|major  (auto = from commits)
+#     release_prerelease  keep|alpha|beta|rc|none keep = stay on the current
+#                                                 channel (a bare `cz bump` on
+#                                                 0.1.0-alpha.16 would graduate
+#                                                 to a stable 0.1.0); none =
+#                                                 graduate on purpose
+#     dry_run             false|true              show version + changelog only
+#   e.g. an alpha release: release_prerelease=alpha. To force an exact version
+#   (RELEASE_AS=0.2.0-alpha.1) add it as a variable in the "Run with
+#   variables" form or the API; variables override the inputs.
 #
 #   One-off setup: RELEASE_PUSH_TOKEN, a project access token (role Maintainer,
 #   scope write_repository), added as a masked and protected CI/CD variable. It
@@ -174,9 +180,17 @@ check:nightly:
 # pytest-django is a listed dev dependency but isn't wired up yet (no
 # pytest.ini / DJANGO_SETTINGS_MODULE - see CONTRIBUTING.md), so this runs
 # the same manage.py test used locally and throughout this project's own
-# development. No coverage gate yet - tracker/tests.py is still a stub.
-test:
-  stage: test
+# development. No coverage gate yet.
+#
+# All jobs below run in parallel in the `test` stage. `needs: check:nightly`
+# (optional - it doesn't exist outside scheduled pipelines) skips them along
+# with everything else when a scheduled run finds nothing new. The blocking
+# ones (test, django-check, format, typecheck) gate build / publish /
+# version:release; the audits only report, since a new advisory can appear at
+# any time and shouldn't stop an unrelated merge.
+
+# Full app environment (every dependency, WeasyPrint's system libraries).
+.python:
   image: python:3.15-slim
   needs:
     - job: check:nightly
@@ -203,8 +217,77 @@ test:
     - cp .env.example .env
     - cp settings.example.ini settings.ini
     - uv sync --frozen --all-extras
+
+# Node toolchain. Node 25+ no longer ships corepack, so it is installed
+# explicitly (as in the Dockerfile); it then resolves pnpm from package.json's
+# `packageManager` field.
+.node:
+  image: node:26-slim
+  needs:
+    - job: check:nightly
+      optional: true
+  variables:
+    COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+  before_script:
+    - npm install --global corepack
+    - corepack enable
+    - pnpm install --frozen-lockfile
+
+test:
+  extends: .python
+  stage: test
   script:
     - uv run python manage.py test
+
+# Catches what only breaks at deploy time: Django's own system checks, and a
+# model change committed without its migration.
+django-check:
+  extends: .python
+  stage: test
+  script:
+    - uv run python manage.py check
+    - uv run python manage.py makemigrations --check --dry-run
+
+# Same Black (and pinned to the same version) as .pre-commit-config.yaml, so
+# CI and the local hook can't disagree. Needs no app dependencies.
+format:
+  stage: test
+  image: python:3.15-slim
+  needs:
+    - job: check:nightly
+      optional: true
+  before_script:
+    - pip install --quiet black==26.1.0
+  script:
+    - black --check manage.py core database tracker scripts
+
+typecheck:
+  extends: .node
+  stage: test
+  script:
+    - pnpm ts:typecheck
+
+# Known advisories in the lockfiles. Reports without blocking: a new advisory
+# can appear at any time, and some have no fix released yet.
+audit:python:
+  stage: test
+  image: python:3.15-slim
+  allow_failure: true
+  needs:
+    - job: check:nightly
+      optional: true
+  before_script:
+    - pip install --quiet uv pip-audit==2.10.1
+  script:
+    - uv export --frozen --no-emit-project --output-file requirements.txt
+    - pip-audit --requirement requirements.txt --no-deps --disable-pip
+
+audit:node:
+  extends: .node
+  stage: test
+  allow_failure: true
+  script:
+    - pnpm audit
 
 # ─────────────────────────────────────────────────────| Shared Docker setup |──
 #
@@ -247,7 +330,7 @@ test:
 build:
   extends: .docker
   stage: build
-  needs: [test]
+  needs: [test, django-check, format, typecheck]
   rules:
     # nightly handles its own build+push in one step
     - if: $CI_PIPELINE_SOURCE == "schedule"
@@ -288,9 +371,28 @@ version:release:
   stage: version
   image: python:3.15-slim
   interruptible: false # never cancel a mid-flight release
-  needs: [test]
+  needs: [test, django-check, format, typecheck]
   variables:
     GIT_DEPTH: "0"
+  # Job inputs (GitLab 18.10+): shown as a form when you click the job's name
+  # (not the play icon). Each is constrained to `options`, so the values are
+  # safe to interpolate into the script below.
+  inputs:
+    release_as:
+      description: "Force the bump size. auto = decide from commit messages."
+      type: string
+      default: auto
+      options: [auto, patch, minor, major]
+    release_prerelease:
+      description: "Pre-release channel. keep = stay on the current channel; none = graduate to stable."
+      type: string
+      default: keep
+      options: [keep, alpha, beta, rc, none]
+    dry_run:
+      description: "Only show the next version and changelog; push nothing."
+      type: string
+      default: "false"
+      options: ["false", "true"]
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
@@ -304,6 +406,18 @@ version:release:
     - apt-get install -y --no-install-recommends -qq git ca-certificates
     - pip install --quiet --root-user-action=ignore uv "commitizen==4.16.4"
   script:
+    # Inputs feed the same variables scripts/ci-release.sh reads. A variable
+    # set via the "Run with variables" form / API still wins (exact versions
+    # like RELEASE_AS=0.2.0-alpha.1 can only be given that way).
+    - |
+      in_as="${{ job.inputs.release_as }}"
+      in_pre="${{ job.inputs.release_prerelease }}"
+      in_dry="${{ job.inputs.dry_run }}"
+      [ "$in_as" = "auto" ] && in_as=""
+      [ "$in_pre" = "keep" ] && in_pre=""
+      export RELEASE_AS="${RELEASE_AS:-$in_as}"
+      export RELEASE_PRERELEASE="${RELEASE_PRERELEASE:-$in_pre}"
+      export DRY_RUN="${DRY_RUN:-$in_dry}"
     - |
       if [ "${DRY_RUN:-false}" != "true" ]; then
         if [ -z "${RELEASE_PUSH_TOKEN:-}" ]; then
@@ -323,7 +437,7 @@ publish:
   extends: .docker-push
   stage: publish
   interruptible: false # never cancel a mid-flight push
-  needs: [test]
+  needs: [test, django-check, format, typecheck]
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
   script:
@@ -340,7 +454,7 @@ publish:nightly:
   extends: .docker-push
   stage: publish
   interruptible: false
-  needs: [check:nightly, test]
+  needs: [check:nightly, test, django-check, format, typecheck]
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
   script:
