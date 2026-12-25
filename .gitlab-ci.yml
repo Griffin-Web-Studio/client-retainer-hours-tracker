@@ -15,6 +15,9 @@
 #   .pre       (implicit) checks whether main has moved since the last
 #              nightly build
 #   test       manage.py test (runs on every pipeline)
+#   version    a MANUAL job on main that cuts a release (version bump,
+#              changelog, release commit and tag) and pushes it, which starts
+#              the publish below. See "CUTTING A RELEASE" further down.
 #   build      Docker build validation only - proves the Dockerfile still
 #              builds, saved as a downloadable tarball artifact, never pushed
 #              to the registry
@@ -30,8 +33,7 @@
 #     -> test
 #     -> build          (validate only, tarball artifact, no push)
 #
-#   Versioned tag (vX.Y.Z - expected to come from commitizen/SemVer2, not
-#   created by this pipeline):
+#   Versioned tag (vX.Y.Z, created by `cz bump` locally or by version:release):
 #     -> test
 #     -> publish        (build + push :<tag> and :latest)
 #     -> release
@@ -56,8 +58,35 @@
 # COMMIT TYPE FILTER (mirrors git-sentinel)
 #
 #   Skipped entirely: docs, chore, style - no code changes, nothing to
-#   test/build.
+#   test/build. Also bump: the release commit itself (the tag it creates
+#   runs the full tag pipeline, so a second branch pipeline would only
+#   repeat it).
 #   Partially skipped (test only, no build): test - code itself is unchanged.
+#
+#
+# CUTTING A RELEASE
+#
+#   Open the pipeline of the newest commit on main and press play on
+#   `version:release` (stage `version`; it waits for `test` to pass). It runs
+#   scripts/ci-release.sh, which is `cz bump` plus a push: it commits
+#   "bump: version X -> Y" (version, CHANGELOG.md and uv.lock together), tags it
+#   and pushes both to main in one atomic push. The tag then runs
+#   test -> publish -> release.
+#
+#   Start the job with variables (the play button's "Run with variables" form):
+#     RELEASE_AS=patch|minor|major|0.2.0    force the bump (default: from commits)
+#     RELEASE_PRERELEASE=alpha|beta|rc|none the pre-release channel. Default:
+#                                           stay on the current one (a bare
+#                                           `cz bump` on 0.1.0-alpha.16 would
+#                                           graduate to a stable 0.1.0). Use
+#                                           `none` to graduate on purpose.
+#     DRY_RUN=true                          show the version and changelog only
+#
+#   One-off setup: RELEASE_PUSH_TOKEN, a project access token (role Maintainer,
+#   scope write_repository), added as a masked and protected CI/CD variable. It
+#   needs permission to push to main and to create `v*` tags. Only users who
+#   may push to main can run the job; to restrict it to Maintainers, protect
+#   main that way. See CONTRIBUTING.md for the step-by-step.
 #
 #
 # NIGHTLY (setup):
@@ -84,8 +113,8 @@ workflow:
       # release tags always run
     - if: $CI_COMMIT_TAG
 
-      # skip docs/chore/style
-    - if: $CI_COMMIT_MESSAGE =~ /^(docs|chore|style)(\(.+\))?!?:/
+      # skip docs/chore/style, and the release commit (cz's "bump: ...")
+    - if: $CI_COMMIT_MESSAGE =~ /^(docs|chore|style|bump)(\(.+\))?!?:/
       when: never
 
       # MR pipelines only (suppresses the duplicate branch pipeline)
@@ -102,6 +131,7 @@ default:
 stages:
   - test
   - build
+  - version
   - publish
   - release
 
@@ -243,6 +273,46 @@ build:
     paths:
       - image.tar
     expire_in: 1 week
+
+# ─────────────────────────────────────────────────────────────────| Version |──
+#
+# Manual. Cuts the release from main (see CUTTING A RELEASE at the top). The
+# whole history is fetched (GIT_DEPTH 0) so the last tag and the changelog are
+# right. The token is only put on the remote for a real run.
+#
+# Packages installed explicitly, not left to --no-install-recommends luck: git
+# to commit and push, ca-certificates for the HTTPS push. `uv` is needed by
+# Commitizen's pre-bump hook (`uv lock`), and commitizen is pinned to the
+# version in uv.lock.
+version:release:
+  stage: version
+  image: python:3.15-slim
+  interruptible: false # never cancel a mid-flight release
+  needs: [test]
+  variables:
+    GIT_DEPTH: "0"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - if: $CI_COMMIT_MESSAGE =~ /^bump:/
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y --no-install-recommends -qq git ca-certificates
+    - pip install --quiet --root-user-action=ignore uv "commitizen==4.16.4"
+  script:
+    - |
+      if [ "${DRY_RUN:-false}" != "true" ]; then
+        if [ -z "${RELEASE_PUSH_TOKEN:-}" ]; then
+          echo "RELEASE_PUSH_TOKEN is not set (see CUTTING A RELEASE in .gitlab-ci.yml)." >&2
+          exit 1
+        fi
+        git remote set-url origin "https://oauth2:${RELEASE_PUSH_TOKEN}@${CI_SERVER_FQDN}/${CI_PROJECT_PATH}.git"
+      fi
+    - sh scripts/ci-release.sh
 
 # ─────────────────────────────────────────────────────────────────| Publish |──
 #

@@ -192,6 +192,58 @@ cz bump             # bumps pyproject.toml's version, updates CHANGELOG.md,
 git push && git push --tags
 ```
 
+While the version is a pre-release (`0.1.0-alpha.N`), add `--prerelease alpha`
+(`cz bump --prerelease alpha`): a bare `cz bump` graduates it to a stable
+`0.1.0`. The CI job below does this for you.
+
+### Releasing from GitLab (no local checkout)
+
+Open the pipeline of the newest commit on `main` and press play on
+**`version:release`** (stage `version`; it waits for `test` to pass). It runs
+`scripts/ci-release.sh`: the same as `cz bump` plus a push. It commits
+`bump: version X -> Y` (the version, `CHANGELOG.md` and `uv.lock` together),
+tags it, and pushes both to `main` in one atomic push. The tag then runs
+`test` -> `publish` -> `release`, exactly as a locally pushed tag does.
+
+Use "Run with variables" on the play button for:
+
+- `RELEASE_AS` = `patch`, `minor`, `major` or an exact version such as `0.2.0`
+  or `0.2.0-alpha.1` (default: from the commits since the last tag). Note that
+  while on `0.1.0-alpha.N`, `minor` still gives `alpha.N+1`: that pre-release
+  already is the pending minor.
+- `RELEASE_PRERELEASE` = `alpha`, `beta`, `rc` or `none` (default: stay on the
+  current channel, so `0.1.0-alpha.16` becomes `0.1.0-alpha.17`). `none`
+  graduates a pre-release to stable (`0.1.0`), so use it deliberately.
+- `DRY_RUN` = `true` to see the next version and changelog, with nothing changed
+  or pushed.
+
+The job refuses to run if `main` has moved since the pipeline started (use the
+newest pipeline), if the last commit is already a release, or if nothing has
+changed since the last tag. It doesn't appear on release commits.
+
+Only people who can push to `main` can run the job.
+
+#### Setting up `RELEASE_PUSH_TOKEN` (once, and again when it expires)
+
+The job pushes with a **project access token**. It is not a deploy token (those
+cannot push code) and not a deploy key (that is an SSH key; the job pushes over
+HTTPS).
+
+1. **Settings > Access tokens > Add new token**. Name it `release-bot`, set an
+   expiry date (GitLab requires one, so note it somewhere and renew the token
+   before then), role **Maintainer**, scope **`write_repository`** only.
+2. Copy the token straight away: GitLab shows it once.
+3. **Settings > CI/CD > Variables > Add variable**: key `RELEASE_PUSH_TOKEN`,
+   the token as the value, **Masked** and **Protected**. Protected variables
+   are only passed to protected branches and tags, so `main` and the `v*` tags
+   must be protected.
+4. **Settings > Repository**: under Protected branches, the token's bot user
+   must be allowed to push to `main`; under Protected tags, to create `v*`. A
+   Maintainer bot is covered when those rules say "Maintainers".
+
+If the job fails with a 401/403 on the push, the token has expired or lacks one
+of those permissions. Never paste the token into chat or commit it.
+
 Pushing the tag is what actually ships anything - `.gitlab-ci.yml`'s
 `publish`/`release` stages only trigger on a `vX.Y.Z` tag: Docker-in-Docker builds and
 pushes `:<tag>` + `:latest` to the Container Registry, then a GitLab Release
